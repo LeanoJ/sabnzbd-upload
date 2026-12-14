@@ -1,0 +1,9 @@
+# Baut build.ps1 neu
+SABnzbd-Upload.exe
+nzb.ico
+
+# Persoenliche Daten der laufenden Anwendung
+config.txt
+widget.txt
+upload.log
+previous-handler.txt
