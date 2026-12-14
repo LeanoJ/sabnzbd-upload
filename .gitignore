@@ -1,8 +1,8 @@
-# Baut build.ps1 neu
+# Created by build.ps1
 SABnzbd-Upload.exe
 nzb.ico
 
-# Persoenliche Daten der laufenden Anwendung
+# Personal data of the running program
 config.txt
 widget.txt
 upload.log

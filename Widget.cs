@@ -1,4 +1,4 @@
-// Kleines, verschiebbares Fenster: bestaetigt die Uebergabe und zeigt den Stand der Downloads.
+// Small movable window that confirms each upload and shows how the downloads are doing.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -83,9 +83,9 @@ enum RowTone { Normal, Good, Bad, Link }
 class Row
 {
     public string Name, Right = "", Detail;
-    public double Percent = -1;      // unter 0: kein Balken
-    public bool Busy;                // laeuft ohne bekannten Fortschritt
-    public bool Muted;               // wartet oder pausiert
+    public double Percent = -1;      // below 0: no bar
+    public bool Busy;                // running, progress unknown
+    public bool Muted;               // waiting or paused
     public RowTone Tone;
     public int Top, Height, DetailHeight;
 }
@@ -93,7 +93,6 @@ class Row
 class WidgetForm : Form
 {
     const int MaxRows = 5;
-    static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     static readonly TimeSpan FreshTime = TimeSpan.FromSeconds(6);
     static readonly TimeSpan CloseDelay = TimeSpan.FromSeconds(20);
 
@@ -105,18 +104,18 @@ class WidgetForm : Form
     readonly System.Windows.Forms.Timer second = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer { Interval = 40 };
 
-    // Nur im Fenster-Thread benutzt
+    // Only used on the window thread
     readonly List<Upload> uploads = new List<Upload>();
     readonly HashSet<string> known = new HashSet<string>();
     readonly Dictionary<string, Finished> finished = new Dictionary<string, Finished>();
     List<Row> rows = new List<Row>();
     int hiddenRows;
     Snapshot snapshot;
-    string keyKind = "";             // leer: noch nicht geprueft
+    string keyKind = "";             // empty: not checked yet
     int failedPolls;
     bool openedByHand, dialogOpen, closeAfterUploads, dragging;
     DateTime quietSince = DateTime.UtcNow;
-    string title = "SABnzbd", subtitle = "Verbinde …";
+    string title = "SABnzbd", subtitle = L.T("Connecting …");
     Rectangle closeButton, menuButton;
     Point mouse = new Point(-1, -1), grip;
     float phase;
@@ -150,7 +149,7 @@ class WidgetForm : Form
         Rebuild();
     }
 
-    // ---- Fenster ----
+    // ---- Window ----
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -159,8 +158,8 @@ class WidgetForm : Form
         get
         {
             var p = base.CreateParams;
-            p.ExStyle |= 0x80;                             // nicht in Alt+Tab
-            if (settings.OnTop) p.ExStyle |= 0x8;          // die Eigenschaft TopMost wuerde den Fokus stehlen
+            p.ExStyle |= 0x80;                             // not in Alt+Tab
+            if (settings.OnTop) p.ExStyle |= 0x8;          // the TopMost property would steal the focus
             return p;
         }
     }
@@ -174,7 +173,7 @@ class WidgetForm : Form
     {
         base.OnHandleCreated(e);
         var round = 2;
-        DwmSetWindowAttribute(Handle, 33, ref round, 4); // runde Ecken, unter Windows 10 ohne Wirkung
+        DwmSetWindowAttribute(Handle, 33, ref round, 4); // rounded corners, no effect on Windows 10
         ApplyBorderColor();
     }
 
@@ -189,7 +188,7 @@ class WidgetForm : Form
         base.OnShown(e);
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
-        StartThread(ListenForFiles); // zuerst, damit weitere Doppelklicks auch waehrend der Einrichtung ankommen
+        StartThread(ListenForFiles); // first, so that more double-clicks arrive even during setup
         foreach (var message in startMessages)
         {
             if (message != "--setup") Receive(message);
@@ -214,7 +213,7 @@ class WidgetForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        // Laufende Uebergaben noch zu Ende bringen, das Fenster ist dabei schon weg.
+        // Finish uploads in progress, the window is already hidden by then.
         if (e.CloseReason == CloseReason.UserClosing && uploads.Exists(u => u.State == UploadState.Sending))
         {
             e.Cancel = true;
@@ -267,7 +266,7 @@ class WidgetForm : Form
 
     int S(float value) { return (int)Math.Round(value * scale); }
 
-    // ---- Position: gemerkt wird die Kante, von der aus das Fenster waechst ----
+    // ---- Position: remembers the edge from which the window grows ----
 
     void Place(int height)
     {
@@ -305,7 +304,7 @@ class WidgetForm : Form
         settings.Save();
     }
 
-    // ---- Auftraege von Doppelklicks ----
+    // ---- Files from double-clicks ----
 
     void ListenForFiles()
     {
@@ -360,7 +359,7 @@ class WidgetForm : Form
                 {
                     error = ex.Message;
                     var again = false;
-                    var hint = ex.Message + " Bitte den aktuellen API-Schlüssel einfügen.";
+                    var hint = ex.Message + " " + L.T("Paste the current API key.");
                     try { Invoke((Action)delegate { again = ChangeKey(hint); }); }
                     catch (InvalidOperationException) { }
                     if (again) continue;
@@ -368,7 +367,7 @@ class WidgetForm : Form
                 catch (Exception ex) { error = ex.Message; }
                 break;
             }
-            Program.Log((error == null ? "OK      " : "FEHLER  ") + Path.GetFileName(current.File) + (error == null ? "" : ": " + error));
+            Program.Log((error == null ? "OK      " : "ERROR   ") + Path.GetFileName(current.File) + (error == null ? "" : ": " + error));
             Ui(delegate
             {
                 current.Changed = DateTime.UtcNow;
@@ -399,7 +398,7 @@ class WidgetForm : Form
         finally { dialogOpen = false; }
     }
 
-    // ---- Stand abfragen ----
+    // ---- Polling ----
 
     void Poll()
     {
@@ -411,7 +410,7 @@ class WidgetForm : Form
                 if (keyChanged) { keyChanged = false; kind = ""; }
                 var config = Config.Load();
                 if (kind == "") kind = Sab.KeyKind(config.Url, config.Key);
-                // Ohne gueltigen API-Schluessel nicht abfragen: SABnzbd wuerde jedes Mal eine Warnung anlegen.
+                // Don't poll without a valid API key: SABnzbd would log a warning every time.
                 var result = kind == "apikey" ? Sab.GetSnapshot(config) : null;
                 var currentKind = kind;
                 Ui(delegate { failedPolls = 0; keyKind = currentKind; Apply(result); });
@@ -472,7 +471,7 @@ class WidgetForm : Form
         if (!settings.KeepOpen && !openedByHand && !dialogOpen && Visible && now - quietSince > CloseDelay) Close();
     }
 
-    // Solange etwas laeuft, schiefging oder unklar ist, bleibt das Fenster offen.
+    // The window stays open while anything is running, has failed or is unclear.
     bool Busy()
     {
         if (uploads.Exists(u => u.State != UploadState.Sent || IsFresh(u))) return true;
@@ -482,7 +481,7 @@ class WidgetForm : Form
         return snapshot.QueueCount > 0 || snapshot.History.Exists(j => !IsFinished(j));
     }
 
-    // ---- Inhalt ----
+    // ---- Content ----
 
     void Rebuild()
     {
@@ -494,10 +493,10 @@ class WidgetForm : Form
             if (upload.State == UploadState.Failed)
                 list.Add(new Row { Name = upload.Name, Detail = upload.Error, Tone = RowTone.Bad });
             else if (upload.State == UploadState.Sending)
-                list.Add(new Row { Name = upload.Name, Detail = "Wird an SABnzbd übergeben …", Busy = true, Percent = 0 });
+                list.Add(new Row { Name = upload.Name, Detail = L.T("Sending to SABnzbd …"), Busy = true, Percent = 0 });
             else if (IsFresh(upload) || snapshot == null)
             {
-                list.Add(new Row { Name = upload.Name, Detail = "✓  An SABnzbd übergeben", Tone = RowTone.Good });
+                list.Add(new Row { Name = upload.Name, Detail = "✓  " + L.T("Sent to SABnzbd"), Tone = RowTone.Good });
                 shown.Add(upload.Id);
             }
         }
@@ -526,8 +525,8 @@ class WidgetForm : Form
                 Name = item.Job.Name,
                 Tone = failed ? RowTone.Bad : RowTone.Good,
                 Detail = failed
-                    ? "Fehlgeschlagen" + (item.Job.FailMessage == "" ? "" : ": " + item.Job.FailMessage)
-                    : "✓  Fertig" + (item.Job.Mb > 0 ? " · " + FormatSize(item.Job.Mb) : "")
+                    ? L.T("Failed") + (item.Job.FailMessage == "" ? "" : ": " + item.Job.FailMessage)
+                    : "✓  " + L.T("Done") + (item.Job.Mb > 0 ? " · " + FormatSize(item.Job.Mb) : "")
             };
             if (failed) list.Insert(0, row); else list.Add(row);
         }
@@ -536,9 +535,9 @@ class WidgetForm : Form
         if (snapshot != null) hiddenRows += Math.Max(0, snapshot.QueueCount - snapshot.Queue.Count);
         if (list.Count > MaxRows) list.RemoveRange(MaxRows, list.Count - MaxRows);
         if (keyKind == "nzbkey")
-            list.Add(new Row { Name = "Live-Stand einschalten", Detail = "Hier klicken und den API-Schlüssel eintragen", Tone = RowTone.Link });
+            list.Add(new Row { Name = L.T("Turn on live status"), Detail = L.T("Click here and enter the API key"), Tone = RowTone.Link });
         if (keyKind == "badkey")
-            list.Add(new Row { Name = "Schlüssel wird nicht mehr angenommen", Detail = "Hier klicken und neu eintragen", Tone = RowTone.Link });
+            list.Add(new Row { Name = L.T("The key is no longer accepted"), Detail = L.T("Click here and enter it again"), Tone = RowTone.Link });
 
         SetHeader(processing);
         rows = list;
@@ -565,52 +564,53 @@ class WidgetForm : Form
 
     void SetHeader(int processing)
     {
-        if (failedPolls >= 2) { title = "SABnzbd nicht erreichbar"; subtitle = "Neuer Versuch läuft …"; return; }
+        if (failedPolls >= 2) { title = L.T("Can't reach SABnzbd"); subtitle = L.T("Trying again …"); return; }
         if (snapshot == null)
         {
             title = "SABnzbd";
-            subtitle = keyKind == "" ? "Verbinde …" : "Übergabe von NZB-Dateien";
+            subtitle = keyKind == "" ? L.T("Connecting …") : L.T("Sends NZB files");
             return;
         }
-        var left = FormatSize(snapshot.MbLeft) + " übrig";
-        if (snapshot.QueueCount > 0 && snapshot.Paused) { title = "Pausiert"; subtitle = left; }
+        var size = FormatSize(snapshot.MbLeft);
+        var left = L.T("{0} left", size);
+        if (snapshot.QueueCount > 0 && snapshot.Paused) { title = L.T("Paused"); subtitle = left; }
         else if (snapshot.QueueCount > 0 && snapshot.MbPerSecond >= 0.05)
         {
-            title = snapshot.MbPerSecond.ToString("0.0", German) + " MB/s";
+            title = snapshot.MbPerSecond.ToString("0.0", L.Numbers) + " MB/s";
             var time = Duration(snapshot.TimeLeft);
-            subtitle = left + (time == "" ? "" : " · noch " + time);
+            subtitle = time == "" ? left : L.T("{0} left · {1}", size, time);
         }
-        else if (snapshot.QueueCount > 0) { title = "Wartet auf Daten"; subtitle = left; }
-        else if (processing > 0) { title = "Wird verarbeitet"; subtitle = "Download abgeschlossen"; }
+        else if (snapshot.QueueCount > 0) { title = L.T("Waiting for data"); subtitle = left; }
+        else if (processing > 0) { title = L.T("Processing"); subtitle = L.T("Download complete"); }
         else
         {
             var failed = 0;
             foreach (var item in finished.Values) if (item.Job.Status == "Failed") failed++;
-            title = failed > 0 ? failed + " fehlgeschlagen" : finished.Count > 0 ? "Alles erledigt" : "Keine Downloads";
-            subtitle = "Warteschlange ist leer";
+            title = failed > 0 ? L.T("{0} failed", failed) : finished.Count > 0 ? L.T("All done") : L.T("No downloads");
+            subtitle = L.T("The queue is empty");
         }
     }
 
     Row QueueRow(Job job)
     {
         var percent = job.Mb > 0 ? Math.Max(0, Math.Min(100, (job.Mb - job.MbLeft) / job.Mb * 100)) : 0;
-        var amount = percent > 0 ? FormatSize(job.Mb - job.MbLeft) + " von " + FormatSize(job.Mb) : FormatSize(job.Mb);
-        var row = new Row { Name = job.Name, Percent = percent, Right = Math.Floor(percent).ToString("0", German) + " %" };
+        var amount = percent > 0 ? L.T("{0} of {1}", FormatSize(job.Mb - job.MbLeft), FormatSize(job.Mb)) : FormatSize(job.Mb);
+        var row = new Row { Name = job.Name, Percent = percent, Right = L.T("{0}%", Math.Floor(percent)) };
         if (snapshot.Paused || job.Status == "Paused")
         {
             var duplicate = job.Labels.IndexOf("dup", StringComparison.OrdinalIgnoreCase) >= 0;
-            row.Detail = (duplicate ? "Pausiert, schon einmal geladen · " : "Pausiert · ") + amount;
+            row.Detail = duplicate ? L.T("Paused, downloaded before · {0}", amount) : L.T("Paused · {0}", amount);
             row.Muted = true;
         }
-        else if (job.Status == "Grabbing") row.Detail = "NZB wird geholt";
-        else if (job.Status == "Checking") row.Detail = "Wird vorab geprüft";
-        else if (job.Status == "Fetching") row.Detail = "Lädt Reparaturdaten · " + amount;
-        else if (job.Status == "Propagating") { row.Detail = "Wartet auf Verfügbarkeit · " + amount; row.Muted = true; }
-        else if (!job.First && percent <= 0) { row.Detail = "Wartet · " + amount; row.Muted = true; row.Right = ""; }
+        else if (job.Status == "Grabbing") row.Detail = L.T("Fetching NZB");
+        else if (job.Status == "Checking") row.Detail = L.T("Checking availability");
+        else if (job.Status == "Fetching") row.Detail = L.T("Fetching repair data · {0}", amount);
+        else if (job.Status == "Propagating") { row.Detail = L.T("Waiting for propagation · {0}", amount); row.Muted = true; }
+        else if (!job.First && percent <= 0) { row.Detail = L.T("Waiting · {0}", amount); row.Muted = true; row.Right = ""; }
         else
         {
             var time = Duration(job.TimeLeft);
-            row.Detail = amount + (time == "" ? "" : " · noch " + time);
+            row.Detail = time == "" ? amount : L.T("{0} · {1} left", amount, time);
         }
         return row;
     }
@@ -620,17 +620,17 @@ class WidgetForm : Form
         var row = new Row { Name = job.Name, Percent = 0, Busy = true };
         switch (job.Status)
         {
-            case "Queued": row.Detail = "Wartet auf Verarbeitung"; row.Muted = true; row.Busy = false; return row;
+            case "Queued": row.Detail = L.T("Waiting for processing"); row.Muted = true; row.Busy = false; return row;
             case "QuickCheck":
-            case "Verifying": row.Detail = "Wird überprüft"; break;
-            case "Repairing": row.Detail = "Wird repariert"; break;
-            case "Extracting": row.Detail = "Wird entpackt"; break;
-            case "Moving": row.Detail = "Wird verschoben"; break;
-            case "Running": row.Detail = "Skript läuft"; break;
-            case "Fetching": row.Detail = "Lädt Reparaturdaten"; break;
+            case "Verifying": row.Detail = L.T("Verifying"); break;
+            case "Repairing": row.Detail = L.T("Repairing"); break;
+            case "Extracting": row.Detail = L.T("Unpacking"); break;
+            case "Moving": row.Detail = L.T("Moving"); break;
+            case "Running": row.Detail = L.T("Running script"); break;
+            case "Fetching": row.Detail = L.T("Fetching repair data"); break;
             default: row.Detail = job.Status; break;
         }
-        // SABnzbd nennt den Fortschritt nur als Text, etwa "Unpacking: 03/12" oder "Repairing: 45%".
+        // SABnzbd reports this progress only as text, such as "Unpacking: 03/12" or "Repairing: 45%".
         var percent = Regex.Match(job.Action, @"(\d{1,3})\s*%");
         var count = Regex.Match(job.Action, @"(\d+)\s*/\s*(\d+)");
         double value = -1;
@@ -644,17 +644,17 @@ class WidgetForm : Form
         {
             row.Percent = Math.Min(100, value);
             row.Busy = false;
-            row.Right = Math.Floor(row.Percent).ToString("0", German) + " %";
+            row.Right = L.T("{0}%", Math.Floor(row.Percent));
         }
         return row;
     }
 
     static string FormatSize(double mb)
     {
-        return mb >= 1000 ? (mb / 1024).ToString("0.0", German) + " GB" : mb.ToString("0", German) + " MB";
+        return mb >= 1000 ? (mb / 1024).ToString("0.0", L.Numbers) + " GB" : mb.ToString("0", L.Numbers) + " MB";
     }
 
-    // Macht aus "1:02:03" oder "2:01:02:03" eine lesbare Angabe.
+    // Turns "1:02:03" or "2:01:02:03" into readable text.
     static string Duration(string value)
     {
         var total = 0L;
@@ -668,13 +668,13 @@ class WidgetForm : Form
             total += (long)number * factors[i + 4 - parts.Length];
         }
         if (total <= 0) return "";
-        if (total < 60) return total + " Sek.";
-        if (total < 3570) return (total + 30) / 60 + " Min.";
-        if (total < 86400) return total / 3600 + " Std. " + total % 3600 / 60 + " Min.";
-        return total / 86400 + " Tg. " + total % 86400 / 3600 + " Std.";
+        if (total < 60) return L.T("{0} sec", total);
+        if (total < 3570) return L.T("{0} min", (total + 30) / 60);
+        if (total < 86400) return L.T("{0} hr {1} min", total / 3600, total % 3600 / 60);
+        return L.T("{0} d {1} hr", total / 86400, total % 86400 / 3600);
     }
 
-    // ---- Zeichnen ----
+    // ---- Drawing ----
 
     const TextFormatFlags Line = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis
         | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
@@ -717,7 +717,7 @@ class WidgetForm : Form
                 row.Tone == RowTone.Bad ? Wrapped : Line);
         }
         if (hiddenRows > 0)
-            TextRenderer.DrawText(g, "+ " + hiddenRows + (hiddenRows == 1 ? " weiterer" : " weitere"), detailFont,
+            TextRenderer.DrawText(g, L.T("+ {0} more", hiddenRows), detailFont,
                 new Rectangle(pad, Height - S(28), inner, S(17)), subtle, Line);
     }
 
@@ -765,7 +765,7 @@ class WidgetForm : Form
         }
     }
 
-    // ---- Maus ----
+    // ---- Mouse ----
 
     Row RowAt(Point point)
     {
@@ -803,7 +803,7 @@ class WidgetForm : Form
         var row = RowAt(e.Location);
         if (row != null && row.Tone == RowTone.Link) { ChangeKey(null); return; }
 
-        dragging = true; // der Sekundentakt laeuft beim Ziehen weiter und darf das Fenster nicht zurueckholen
+        dragging = true; // the one-second timer keeps running and must not pull the window back
         grip = e.Location;
     }
 
@@ -824,18 +824,18 @@ class WidgetForm : Form
         if (!dragging) return;
         dragging = false;
         RememberPosition();
-        Place(Height); // ganz auf den Bildschirm holen, falls ein Rand uebersteht
+        Place(Height); // move fully onto the screen if an edge sticks out
     }
 
     void ShowMenu(Point at)
     {
-        var keepOpen = new MenuItem("Immer offen lassen", delegate
+        var keepOpen = new MenuItem(L.T("Always keep open"), delegate
         {
             settings.KeepOpen = !settings.KeepOpen;
             settings.Save();
             quietSince = DateTime.UtcNow;
         });
-        var onTop = new MenuItem("Immer im Vordergrund", delegate
+        var onTop = new MenuItem(L.T("Always on top"), delegate
         {
             settings.OnTop = !settings.OnTop;
             settings.Save();
@@ -845,13 +845,13 @@ class WidgetForm : Form
         onTop.Checked = settings.OnTop;
         new ContextMenu(new[]
         {
-            new MenuItem("SABnzbd im Browser öffnen", delegate { Process.Start(Config.Load().Url); }),
+            new MenuItem(L.T("Open SABnzbd in browser"), delegate { Process.Start(Config.Load().Url); }),
             new MenuItem("-"),
             keepOpen,
             onTop,
-            new MenuItem("Adresse und Schlüssel ändern …", delegate { ChangeKey(null); }),
+            new MenuItem(L.T("Change address and key …"), delegate { ChangeKey(null); }),
             new MenuItem("-"),
-            new MenuItem("Schließen", delegate { Close(); })
+            new MenuItem(L.T("Close"), delegate { Close(); })
         }).Show(this, at);
     }
 }

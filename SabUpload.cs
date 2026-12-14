@@ -1,4 +1,4 @@
-// Uebergibt NZB-Dateien per API an SABnzbd. Gebaut mit dem C#-5-Compiler von .NET Framework (siehe build.ps1).
+// Sends NZB files to SABnzbd through its API. Built with the C# 5 compiler of .NET Framework (see build.ps1).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -42,7 +42,7 @@ class Config
         get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.txt"); }
     }
 
-    // Zeile 1: Adresse, Zeile 2: Schluessel, per DPAPI an dieses Windows-Konto gebunden.
+    // Line 1: address, line 2: key, tied to this Windows account through DPAPI.
     public static Config Load()
     {
         var config = new Config();
@@ -83,7 +83,7 @@ class Snapshot
     public string TimeLeft;
     public int QueueCount;
     public readonly List<Job> Queue = new List<Job>();
-    public readonly List<Job> History = new List<Job>(); // enthaelt auch Downloads, die gerade entpackt werden
+    public readonly List<Job> History = new List<Job>(); // also holds downloads that are being unpacked
 }
 
 static class Sab
@@ -93,7 +93,7 @@ static class Sab
         return baseUrl.TrimEnd('/') + "/api";
     }
 
-    // Der Proxy vor SABnzbd meldet vereinzelt 502, obwohl alles laeuft: dann kurz warten und erneut senden.
+    // A proxy in front of SABnzbd may return an occasional 502 although all is well: wait briefly and send again.
     static string Post(string url, Dictionary<string, string> fields, string filePath, int timeout)
     {
         for (var attempt = 1; ; attempt++)
@@ -123,7 +123,7 @@ static class Sab
         }
         if (filePath != null)
         {
-            // Dateiname als rohes UTF-8, so wie Browser ihn senden, damit Umlaute erhalten bleiben.
+            // File name as raw UTF-8, the way browsers send it, so that non-ASCII characters survive.
             write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"name\"; filename=\"" + Path.GetFileName(filePath)
                 + "\"\r\nContent-Type: application/x-nzb\r\n\r\n");
             var content = File.ReadAllBytes(filePath);
@@ -137,7 +137,7 @@ static class Sab
         request.ContentType = "multipart/form-data; boundary=" + boundary;
         request.UserAgent = "SABnzbd-Upload/2.0";
         request.Timeout = timeout;
-        request.AllowAutoRedirect = false; // den Schluessel nie an eine andere Adresse weiterreichen
+        request.AllowAutoRedirect = false; // never pass the key on to another address
         request.ServicePoint.Expect100Continue = false;
         request.ContentLength = body.Length;
         try
@@ -146,21 +146,21 @@ static class Sab
             using (var response = (HttpWebResponse)request.GetResponse())
             {
                 if ((int)response.StatusCode != 200)
-                    throw new Exception("Der Server antwortet mit HTTP " + (int)response.StatusCode + ". Stimmt die Adresse?");
+                    throw new Exception(L.T("The server replied with HTTP {0}. Is the address correct?", (int)response.StatusCode));
                 return ReadText(response);
             }
         }
         catch (WebException ex)
         {
             var response = ex.Response as HttpWebResponse;
-            if (response == null) throw new Exception("SABnzbd ist nicht erreichbar: " + ex.Message);
+            if (response == null) throw new Exception(L.T("Can't reach SABnzbd: {0}", ex.Message));
             var text = ReadText(response).Trim();
             var code = (int)response.StatusCode;
             if (code == 403 && text.IndexOf("API Key", StringComparison.OrdinalIgnoreCase) >= 0)
-                throw new BadKeyException("SABnzbd lehnt den Schlüssel ab (" + text + ").");
-            if (code == 413) throw new Exception("Die Datei ist dem Server zu groß (HTTP 413).");
-            if (code == 502 || code == 503) throw new ProxyException("SABnzbd ist gerade nicht erreichbar (HTTP " + code + ").");
-            throw new Exception("Der Server antwortet mit HTTP " + code + ".");
+                throw new BadKeyException(L.T("SABnzbd rejected the key ({0}).", text));
+            if (code == 413) throw new Exception(L.T("The file is too large for the server (HTTP 413)."));
+            if (code == 502 || code == 503) throw new ProxyException(L.T("SABnzbd is unavailable right now (HTTP {0}).", code));
+            throw new Exception(L.T("The server replied with HTTP {0}.", code));
         }
     }
 
@@ -178,15 +178,15 @@ static class Sab
         }
         catch (ArgumentException) { }
         catch (InvalidOperationException) { }
-        throw new Exception("Unter dieser Adresse antwortet keine SABnzbd-API.");
+        throw new Exception(L.T("There is no SABnzbd API at this address."));
     }
 
-    // "apikey": voller Zugriff samt Live-Stand, "nzbkey": darf nur Downloads hinzufuegen, "badkey": unbekannt.
+    // "apikey": full access including live status, "nzbkey": may only add downloads, "badkey": unknown.
     public static string KeyKind(string url, string key)
     {
         var fields = new Dictionary<string, string> { { "mode", "auth" }, { "output", "json" }, { "key", key } };
         var auth = Text(ParseJson(Post(ApiUrl(url), fields, null, 10000)), "auth");
-        if (auth == "") throw new Exception("Unter dieser Adresse antwortet keine SABnzbd-API.");
+        if (auth == "") throw new Exception(L.T("There is no SABnzbd API at this address."));
         return auth;
     }
 
@@ -208,7 +208,7 @@ static class Sab
         object section;
         ParseJson(Post(ApiUrl(config.Url), fields, null, 10000)).TryGetValue(mode, out section);
         var result = section as Dictionary<string, object>;
-        if (result == null) throw new Exception("SABnzbd hat eine unerwartete Antwort geschickt.");
+        if (result == null) throw new Exception(L.T("SABnzbd sent an unexpected reply."));
         return result;
     }
 
@@ -266,7 +266,7 @@ static class Sab
         return snapshot;
     }
 
-    // Liefert die Kennung, unter der SABnzbd den Download fuehrt.
+    // Returns the ID under which SABnzbd tracks the download.
     public static string AddFile(Config config, string filePath)
     {
         var fields = new Dictionary<string, string> { { "mode", "addfile" }, { "output", "json" }, { "apikey", config.Key } };
@@ -279,8 +279,8 @@ static class Sab
         if (!(status is bool) || !(bool)status || list == null || list.Count == 0)
         {
             throw new Exception(error != null
-                ? "SABnzbd meldet: " + error
-                : "SABnzbd hat die Datei nicht angenommen. Sie ist vielleicht beschädigt, leer oder schon einmal geladen worden.");
+                ? L.T("SABnzbd says: {0}", error)
+                : L.T("SABnzbd didn't accept the file. It may be damaged, empty or already downloaded."));
         }
         foreach (var id in list) return Convert.ToString(id, CultureInfo.InvariantCulture);
         return "";
@@ -297,7 +297,7 @@ class SetupForm : Form
 
     public SetupForm(Config config, string hint)
     {
-        Text = "SABnzbd Upload einrichten";
+        Text = L.T("Set up SABnzbd Upload");
         Font = new Font("Segoe UI", 9f);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -308,19 +308,19 @@ class SetupForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Icon = Program.AppIcon;
 
-        AddLabel("Adresse von SABnzbd", 14);
+        AddLabel(L.T("SABnzbd address"), 14);
         url.SetBounds(16, 34, 428, 23);
         url.Text = config.Url;
-        AddLabel("API-Schlüssel (SABnzbd: Config → Allgemein → API-Schlüssel)", 68);
+        AddLabel(L.T("API key (in SABnzbd: Config → General → API Key)"), 68);
         key.SetBounds(16, 88, 428, 23);
         key.UseSystemPasswordChar = true;
         message.SetBounds(16, 122, 428, 62);
-        message.Text = hint ?? "Der API-Schlüssel wird für den Live-Stand gebraucht. Er erlaubt vollen Zugriff auf SABnzbd und wird deshalb verschlüsselt auf diesem PC gespeichert.";
+        message.Text = hint ?? L.T("The API key is needed for the live status. It gives full access to SABnzbd, so it is stored encrypted on this PC.");
 
-        save.Text = "Prüfen und speichern";
+        save.Text = L.T("Check and save");
         save.SetBounds(196, 194, 150, 30);
         save.Click += OnSave;
-        var cancel = new Button { Text = "Abbrechen", DialogResult = DialogResult.Cancel };
+        var cancel = new Button { Text = L.T("Cancel"), DialogResult = DialogResult.Cancel };
         cancel.SetBounds(354, 194, 90, 30);
         Controls.AddRange(new Control[] { url, key, message, save, cancel });
         AcceptButton = save;
@@ -342,12 +342,12 @@ class SetupForm : Form
         Uri parsed;
         if (!Uri.TryCreate(address, UriKind.Absolute, out parsed) || (parsed.Scheme != "https" && parsed.Scheme != "http"))
         {
-            ShowError("Bitte eine vollständige Adresse mit https:// eingeben.");
+            ShowError(L.T("Enter a full address starting with http:// or https://."));
             return;
         }
         if (secret == "")
         {
-            ShowError("Bitte den API-Schlüssel einfügen.");
+            ShowError(L.T("Paste the API key."));
             return;
         }
         save.Enabled = false;
@@ -355,12 +355,11 @@ class SetupForm : Form
         try
         {
             var kind = Sab.KeyKind(address, secret);
-            if (kind == "badkey") throw new BadKeyException("SABnzbd kennt diesen Schlüssel nicht.");
+            if (kind == "badkey") throw new BadKeyException(L.T("SABnzbd doesn't know this key."));
             if (kind == "nzbkey" && acceptedNzbKey != secret)
             {
                 acceptedNzbKey = secret;
-                throw new Exception("Das ist der NZB-Schlüssel. Damit klappt nur das Übergeben, nicht der Live-Stand. "
-                    + "Zum Speichern trotzdem noch einmal klicken.");
+                throw new Exception(L.T("This is the NZB key. It can send files but not show the live status. Click again to save it anyway."));
             }
             new Config { Url = address, Key = secret }.Save();
             DialogResult = DialogResult.OK;
@@ -393,7 +392,7 @@ static class Program
         get { return Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
     }
 
-    // Eigener Name je Installationsordner, damit sich Testkopien und Installation nicht in die Quere kommen.
+    // One name per install folder, so that test copies and the installed version stay apart.
     static string InstanceName
     {
         get
@@ -406,14 +405,20 @@ static class Program
         }
     }
 
-    // Aufruf mit NZB-Dateien, ohne alles (Anzeige oeffnen), mit --setup oder --quit.
+    // Takes NZB files, nothing (opens the window), --setup or --quit.
     [STAThread]
     static int Main(string[] args)
     {
+        if (!L.IsGerman)
+        {
+            // Keeps error texts from .NET in English, like the rest of the program.
+            CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+            Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
+        }
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288; // TLS 1.2 und 1.3
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288; // TLS 1.2 and 1.3
 
         var messages = new List<string>();
         foreach (var arg in args)
@@ -422,7 +427,7 @@ static class Program
         }
         if (messages.Count == 0) messages.Add("--open");
 
-        // Der erste Prozess zeigt das Fenster, jeder weitere reicht seine Dateien dorthin weiter.
+        // The first process shows the window, every later one hands its files over to it.
         using (var mutex = new Mutex(false, InstanceName))
         {
             for (var attempt = 0; attempt < 5; attempt++)
@@ -442,7 +447,7 @@ static class Program
                 if (Forward(messages)) return 0;
             }
         }
-        MessageBox.Show("Das laufende SABnzbd-Fenster reagiert nicht. Bitte noch einmal versuchen.", "SABnzbd Upload",
+        MessageBox.Show(L.T("The open SABnzbd window isn't responding. Please try again."), "SABnzbd Upload",
             MessageBoxButtons.OK, MessageBoxIcon.Error);
         return 1;
     }

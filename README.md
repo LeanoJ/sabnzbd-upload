@@ -1,68 +1,70 @@
 # SABnzbd Upload
 
-NZB-Datei doppelklicken, fertig: Das Programm übergibt sie an dein [SABnzbd](https://sabnzbd.org) und zeigt in einem kleinen Fenster, was gerade lädt. Für Windows, wenn SABnzbd auf einem anderen Gerät läuft, etwa auf einem NAS oder Server.
+Double-click an NZB file and you're done: this program sends it to your [SABnzbd](https://sabnzbd.org) and shows what is downloading in a small window. For Windows PCs when SABnzbd runs on another device, such as a NAS or server.
 
-![Links die Bestätigung nach der Übergabe, rechts laufende Downloads](docs/screenshot.png)
+![Left: confirmation after sending a file. Right: downloads in progress](docs/screenshot.png)
 
-## Was es kann
+## What it does
 
-- Übergibt NZB-Dateien per Doppelklick, auch mehrere auf einmal.
-- Bestätigt die Übergabe oder nennt den Grund, wenn sie nicht klappt.
-- Zeigt die ganze Warteschlange live: Tempo, Restzeit, Fortschritt, Prüfen, Reparieren und Entpacken.
-- Lässt sich frei verschieben und merkt sich die Stelle.
-- Schließt sich 20 Sekunden nach dem letzten Download von selbst. Über das Menü (⋯) bleibt es auf Wunsch immer offen.
-- Folgt dem hellen oder dunklen Design von Windows.
+- Sends NZB files on double-click, including several at once.
+- Confirms each upload, or tells you why it failed.
+- Shows the whole queue live: speed, time left, progress, verifying, repairing and unpacking.
+- Can be moved anywhere and remembers its position.
+- Closes by itself 20 seconds after the last download. The menu (⋯) has an option to always keep it open.
+- Follows the light or dark mode of Windows.
+- Available in English and German, based on your Windows display language.
 
-## Installieren
+## Install
 
-Du brauchst Windows 10 oder 11 mit .NET Framework 4.8 (ab Windows 10 Version 1903 enthalten). Adminrechte und zusätzliche Programme sind nicht nötig, der Compiler ist in Windows schon dabei.
+You need Windows 10 or 11 with .NET Framework 4.8 (included since Windows 10 version 1903). No admin rights or extra tools are required, since the compiler ships with Windows.
 
-1. Das Repo klonen oder als ZIP herunterladen und entpacken.
-2. Im Ordner diesen Befehl ausführen. Er baut das Programm, installiert es nach `%LOCALAPPDATA%\SABnzbd-Upload` und verknüpft `.nzb` damit:
+1. Clone this repo, or download the ZIP and extract it.
+2. Run this command in the folder. It builds the program, installs it to `%LOCALAPPDATA%\SABnzbd-Upload` and associates `.nzb` files with it:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File install.ps1
    ```
 
-3. Eine NZB-Datei doppelklicken und beim ersten Mal Adresse und API-Schlüssel eintragen. Den Schlüssel findest du in SABnzbd unter **Config → Allgemein**.
+3. Double-click an NZB file. The first time, enter the address and API key. You'll find the key in SABnzbd under **Config → General**.
 
-Ohne NZB-Datei öffnest du das Fenster im Startmenü über **SABnzbd Anzeige**.
+To open the window without an NZB file, use **SABnzbd Upload** in the Start menu.
 
-## Welcher Schlüssel?
+## Which key?
 
-| Schlüssel | Übergeben | Live-Stand |
+| Key | Send files | Live status |
 |---|---|---|
-| API-Schlüssel | ja | ja |
-| NZB-Schlüssel | ja | nein |
+| API key | yes | yes |
+| NZB key | yes | no |
 
-Der API-Schlüssel erlaubt vollen Zugriff auf SABnzbd, der NZB-Schlüssel nur das Hinzufügen von Downloads.
+The API key gives full access to SABnzbd. The NZB key can only add downloads.
 
-## Sicherheit und Datenschutz
+## Security and privacy
 
-- Der Schlüssel wird mit der Windows-Datenschutz-API (DPAPI) verschlüsselt und ist an dein Windows-Konto gebunden.
-- Er wird nur im Inhalt der Anfrage gesendet, nie in der Adresse. So landet er nicht in den Zugriffslogs eines Proxys.
-- Das Programm spricht nur mit der Adresse, die du einträgst. Läuft SABnzbd nicht auf demselben PC, nimm eine `https://`-Adresse, sonst geht der Schlüssel unverschlüsselt durchs Netz.
-- `upload.log` im Installationsordner enthält Zeitpunkt, Dateiname und Ergebnis jeder Übergabe und bleibt auf deinem PC.
+- The key is encrypted with the Windows Data Protection API (DPAPI) and tied to your Windows account.
+- It is only sent in the request body, never in the URL, so it doesn't end up in a proxy's access logs.
+- The program only talks to the address you enter. If SABnzbd runs on another device, use an `https://` address. Otherwise the key crosses the network unencrypted.
+- `upload.log` in the install folder records the time, file name and result of each upload. It stays on your PC.
 
-## Deinstallieren
+## Uninstall
 
-Entfernt das Programm samt Schlüssel und stellt die vorherige `.nzb`-Verknüpfung wieder her:
+Removes the program and the stored key, and restores the previous `.nzb` association:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\SABnzbd-Upload\uninstall.ps1"
 ```
 
-## Aufbau
+## Project layout
 
-| Datei | Inhalt |
+| File | Contents |
 |---|---|
-| `SabUpload.cs` | Programmstart, SABnzbd-API, Einrichtungsdialog |
-| `Widget.cs` | Fenster mit Live-Stand |
-| `build.ps1` | Erzeugt Icon und `SABnzbd-Upload.exe` |
-| `install.ps1`, `uninstall.ps1` | Einrichten und Entfernen |
+| `SabUpload.cs` | Startup, SABnzbd API, setup dialog |
+| `Widget.cs` | Live status window |
+| `Strings.cs` | German translation |
+| `build.ps1` | Creates the icon and `SABnzbd-Upload.exe` |
+| `install.ps1`, `uninstall.ps1` | Install and uninstall |
 
-Entwickelt und getestet mit SABnzbd 5.1.3 unter Windows 11.
+Developed and tested with SABnzbd 5.1.3 on Windows 11.
 
 ---
 
-Inoffizielles Projekt, nicht mit SABnzbd verbunden.
+Unofficial project, not affiliated with SABnzbd.

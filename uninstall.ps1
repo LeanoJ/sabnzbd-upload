@@ -1,14 +1,14 @@
-# Entfernt SABnzbd-Upload samt gespeichertem Schluessel und stellt die vorherige .nzb-Verknuepfung wieder her.
+# Removes SABnzbd-Upload including the stored key and restores the previous .nzb association.
 $ErrorActionPreference = 'Stop'
 $target = Join-Path $env:LOCALAPPDATA 'SABnzbd-Upload'
 $progId = 'SABnzbdUpload.nzb'
 $exe = Join-Path $target 'SABnzbd-Upload.exe'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SABnzbd Anzeige.lnk'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SABnzbd Upload.lnk'
 $classes = 'HKCU:\Software\Classes'
 $ext = Join-Path $classes '.nzb'
 $fileExts = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.nzb'
 
-# Ein offenes Fenster geordnet schliessen, sonst ist die EXE gesperrt.
+# Close an open window properly, otherwise the EXE is locked.
 $running = Get-Process 'SABnzbd-Upload' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
 if ($running) {
     Start-Process $exe -ArgumentList '--quit' -Wait
@@ -18,7 +18,7 @@ if ($running) {
 $saved = Join-Path $target 'previous-handler.txt'
 $previous = if (Test-Path $saved) { (Get-Content $saved -Encoding UTF8 -TotalCount 1).Trim() } else { '' }
 
-# Nur zuruecksetzen, wenn .nzb noch auf dieses Programm zeigt.
+# Only reset if .nzb still points to this program.
 if ((Test-Path $ext) -and (Get-Item $ext).GetValue('') -eq $progId) {
     Set-Item $ext $previous
     if (Test-Path $fileExts) { Set-ItemProperty $fileExts -Name 'Progid' -Value $previous }
@@ -31,4 +31,6 @@ foreach ($file in 'SABnzbd-Upload.exe', 'config.txt', 'widget.txt', 'upload.log'
 }
 if ((Test-Path $target) -and -not (Get-ChildItem $target -Force)) { Remove-Item $target -Force }
 
-"ENTFERNT. .nzb oeffnet wieder: $previous"
+$german = (Get-UICulture).TwoLetterISOLanguageName -eq 'de'
+if ($german) { 'Entfernt.' } else { 'Removed.' }
+if ($previous) { if ($german) { "NZB-Dateien gehen wieder an: $previous" } else { "NZB files are handled again by: $previous" } }

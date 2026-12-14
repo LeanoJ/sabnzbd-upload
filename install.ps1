@@ -1,27 +1,36 @@
-# Installiert SABnzbd-Upload fuer dieses Windows-Konto (ohne Adminrechte) und verknuepft .nzb damit.
+# Installs SABnzbd-Upload for this Windows account (no admin rights) and associates .nzb with it.
 $ErrorActionPreference = 'Stop'
 $target = Join-Path $env:LOCALAPPDATA 'SABnzbd-Upload'
 $exe = Join-Path $target 'SABnzbd-Upload.exe'
 $progId = 'SABnzbdUpload.nzb'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SABnzbd Anzeige.lnk'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SABnzbd Upload.lnk'
 $classes = 'HKCU:\Software\Classes'
 $fileExts = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.nzb'
 
-# Ein offenes Fenster geordnet schliessen, sonst ist die EXE gesperrt.
+# German texts on a German Windows, English everywhere else. The program itself decides the same way.
+$text = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'de') {
+    @{ FileType = 'NZB-Datei'; Send = 'An SABnzbd senden'; Shortcut = 'Zeigt die Downloads in SABnzbd'
+       Installed = 'Installiert'; Before = 'Programm bisher'; Now = 'Programm jetzt' }
+} else {
+    @{ FileType = 'NZB file'; Send = 'Send to SABnzbd'; Shortcut = 'Shows the downloads in SABnzbd'
+       Installed = 'Installed'; Before = 'Previous .nzb handler'; Now = 'Current .nzb handler' }
+}
+
+# Close an open window properly, otherwise the EXE is locked.
 $running = Get-Process 'SABnzbd-Upload' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
 if ($running) {
     Start-Process $exe -ArgumentList '--quit' -Wait
     $running | Wait-Process -Timeout 15
 }
 
-if (-not (Test-Path (Join-Path $PSScriptRoot 'SABnzbd-Upload.exe'))) { & (Join-Path $PSScriptRoot 'build.ps1') }
+& (Join-Path $PSScriptRoot 'build.ps1')
 
 New-Item -ItemType Directory -Force $target | Out-Null
 foreach ($file in 'SABnzbd-Upload.exe', 'uninstall.ps1') {
     Copy-Item (Join-Path $PSScriptRoot $file) $target -Force
 }
 
-# Bisherige Verknuepfung merken, damit uninstall.ps1 sie wiederherstellen kann.
+# Remember the previous association so that uninstall.ps1 can restore it.
 $ext = Join-Path $classes '.nzb'
 $previous = if (Test-Path $ext) { (Get-Item $ext).GetValue('') }
 if ($previous -and $previous -ne $progId) {
@@ -30,26 +39,26 @@ if ($previous -and $previous -ne $progId) {
 
 New-Item -Force "$classes\$progId\shell\open\command" | Out-Null
 New-Item -Force "$classes\$progId\DefaultIcon" | Out-Null
-Set-Item "$classes\$progId" 'NZB-Datei'
+Set-Item "$classes\$progId" $text.FileType
 Set-Item "$classes\$progId\DefaultIcon" "`"$exe`",0"
-Set-Item "$classes\$progId\shell\open" 'An SABnzbd senden'
+Set-Item "$classes\$progId\shell\open" $text.Send
 Set-Item "$classes\$progId\shell\open\command" "`"$exe`" `"%1`""
 
 if (-not (Test-Path $ext)) { New-Item $ext | Out-Null }
 Set-Item $ext $progId
-# Bewusst kein OpenWithProgids: stehen dort zwei Programme, zeigt Windows beim Doppelklick erst "Oeffnen mit".
+# No OpenWithProgids on purpose: with two programs listed there, Windows shows "Open with" on double-click.
 if (Test-Path $fileExts) { Set-ItemProperty $fileExts -Name 'Progid' -Value $progId }
 
-# Startmenue-Eintrag, um die Anzeige auch ohne NZB-Datei zu oeffnen.
+# Start menu entry to open the window without an NZB file.
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath = $exe
 $link.WorkingDirectory = $target
-$link.Description = 'Zeigt den Stand der Downloads in SABnzbd'
+$link.Description = $text.Shortcut
 $link.Save()
 
 Add-Type -Namespace SabUpload -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);'
 [SabUpload.Shell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
 
-"INSTALLIERT: $exe"
-"VORHER: $previous"
-"JETZT: $((Get-Item $ext).GetValue(''))"
+"$($text.Installed): $exe"
+"$($text.Before): $previous"
+"$($text.Now): $((Get-Item $ext).GetValue(''))"
