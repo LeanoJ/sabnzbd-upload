@@ -26,8 +26,15 @@ if ($running) {
 & (Join-Path $PSScriptRoot 'build.ps1')
 
 New-Item -ItemType Directory -Force $target | Out-Null
+# Windows may hold the EXE a moment after the window has closed: try again for a few seconds.
 foreach ($file in 'SABnzbd-Upload.exe', 'uninstall.ps1') {
-    Copy-Item (Join-Path $PSScriptRoot $file) $target -Force
+    for ($try = 1; ; $try++) {
+        try { Copy-Item (Join-Path $PSScriptRoot $file) $target -Force; break }
+        catch [System.IO.IOException] {
+            if ($try -ge 10) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
 }
 
 # Remember the previous association so that uninstall.ps1 can restore it.

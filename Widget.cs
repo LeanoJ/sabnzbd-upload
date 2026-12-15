@@ -66,7 +66,7 @@ enum UploadState { Sending, Sent, Failed }
 
 class Upload
 {
-    public string File, Name, Id = "", Error;
+    public string File, Name, Id = "", Error, Category, Warning;
     public UploadState State;
     public DateTime Changed = DateTime.UtcNow;
     public int PollsUnseen;
@@ -350,11 +350,19 @@ class WidgetForm : Form
         foreach (var upload in pending.GetConsumingEnumerable())
         {
             var current = upload;
-            string error, id = "";
+            string error, id = "", category = null, warning = null;
+            try
+            {
+                var rules = Rules.Load();
+                var rule = rules.Find(current.File);
+                if (rule != null) category = rule.Category;
+                if (rules.Problems.Count > 0) warning = rules.Problems[0];
+            }
+            catch (Exception ex) { warning = "rules.txt: " + ex.Message; } // send anyway, without a category
             while (true)
             {
                 error = null;
-                try { id = Sab.AddFile(Config.Load(), current.File); }
+                try { id = Sab.AddFile(Config.Load(), current.File, category); }
                 catch (BadKeyException ex)
                 {
                     error = ex.Message;
@@ -367,12 +375,16 @@ class WidgetForm : Form
                 catch (Exception ex) { error = ex.Message; }
                 break;
             }
-            Program.Log((error == null ? "OK      " : "ERROR   ") + Path.GetFileName(current.File) + (error == null ? "" : ": " + error));
+            Program.Log((error == null ? "OK      " : "ERROR   ") + Path.GetFileName(current.File)
+                + (category == null ? "" : "  -> " + category) + (error == null ? "" : ": " + error)
+                + (warning == null ? "" : "  (" + warning + ")"));
             Ui(delegate
             {
                 current.Changed = DateTime.UtcNow;
                 current.Id = id;
                 current.Error = error;
+                current.Category = category;
+                current.Warning = warning;
                 current.State = error == null ? UploadState.Sent : UploadState.Failed;
                 if (id != "") known.Add(id);
                 if (error != null && !Visible) { closeAfterUploads = false; Show(); }
@@ -496,7 +508,9 @@ class WidgetForm : Form
                 list.Add(new Row { Name = upload.Name, Detail = L.T("Sending to SABnzbd …"), Busy = true, Percent = 0 });
             else if (IsFresh(upload) || snapshot == null)
             {
-                list.Add(new Row { Name = upload.Name, Detail = "✓  " + L.T("Sent to SABnzbd"), Tone = RowTone.Good });
+                var detail = "✓  " + L.T("Sent to SABnzbd") + (upload.Category == null ? "" : " · " + L.T("Category {0}", upload.Category));
+                if (upload.Warning != null) detail += " · " + upload.Warning;
+                list.Add(new Row { Name = upload.Name, Detail = detail, Tone = RowTone.Good });
                 shown.Add(upload.Id);
             }
         }
@@ -850,8 +864,23 @@ class WidgetForm : Form
             keepOpen,
             onTop,
             new MenuItem(L.T("Change address and key …"), delegate { ChangeKey(null); }),
+            new MenuItem(L.T("Category rules …"), delegate { EditRules(); }),
             new MenuItem("-"),
             new MenuItem(L.T("Close"), delegate { Close(); })
         }).Show(this, at);
+    }
+
+    // Opens rules.txt in Notepad. Changes count from the next file on.
+    static void EditRules()
+    {
+        try
+        {
+            Rules.EnsureFile();
+            Process.Start("notepad.exe", "\"" + Rules.FilePath + "\"");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "SABnzbd Upload", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 }

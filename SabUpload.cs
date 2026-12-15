@@ -266,10 +266,24 @@ static class Sab
         return snapshot;
     }
 
-    // Returns the ID under which SABnzbd tracks the download.
-    public static string AddFile(Config config, string filePath)
+    // The categories set up in SABnzbd, "*" being the default one.
+    public static List<string> Categories(Config config)
+    {
+        var fields = new Dictionary<string, string> { { "mode", "get_cats" }, { "output", "json" }, { "apikey", config.Key } };
+        object section;
+        ParseJson(Post(ApiUrl(config.Url), fields, null, 10000)).TryGetValue("categories", out section);
+        var list = section as object[];
+        if (list == null) throw new Exception(L.T("SABnzbd sent an unexpected reply."));
+        var result = new List<string>();
+        foreach (var item in list) result.Add(Convert.ToString(item, CultureInfo.InvariantCulture));
+        return result;
+    }
+
+    // Returns the ID under which SABnzbd tracks the download. category: from rules.txt, null to let SABnzbd decide.
+    public static string AddFile(Config config, string filePath, string category)
     {
         var fields = new Dictionary<string, string> { { "mode", "addfile" }, { "output", "json" }, { "apikey", config.Key } };
+        if (category != null) fields["cat"] = KnownCategory(config, category);
         var answer = ParseJson(Post(ApiUrl(config.Url), fields, filePath, 60000));
         object status, ids, error;
         answer.TryGetValue("status", out status);
@@ -284,6 +298,19 @@ static class Sab
         }
         foreach (var id in list) return Convert.ToString(id, CultureInfo.InvariantCulture);
         return "";
+    }
+
+    // Checked first, so that a typo in rules.txt doesn't go unnoticed. Returns the name as SABnzbd spells it.
+    static string KnownCategory(Config config, string category)
+    {
+        List<string> known;
+        try { known = Categories(config); }
+        catch (Exception) { return category; } // e.g. the NZB key may not list them: send it unchecked
+        foreach (var name in known)
+        {
+            if (name != "*" && string.Equals(name, category, StringComparison.OrdinalIgnoreCase)) return name;
+        }
+        throw new Exception(L.T("SABnzbd has no category \"{0}\". Fix rules.txt or add it in SABnzbd under Config → Categories.", category));
     }
 }
 

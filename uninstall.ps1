@@ -26,7 +26,7 @@ if ((Test-Path $ext) -and (Get-Item $ext).GetValue('') -eq $progId) {
 if (Test-Path "$classes\$progId") { Remove-Item "$classes\$progId" -Recurse -Force }
 
 Remove-Item $shortcut -Force -ErrorAction SilentlyContinue
-foreach ($file in 'SABnzbd-Upload.exe', 'config.txt', 'widget.txt', 'upload.log', 'previous-handler.txt', 'uninstall.ps1') {
+foreach ($file in 'SABnzbd-Upload.exe', 'config.txt', 'widget.txt', 'rules.txt', 'upload.log', 'previous-handler.txt', 'uninstall.ps1') {
     Remove-Item (Join-Path $target $file) -Force -ErrorAction SilentlyContinue
 }
 if ((Test-Path $target) -and -not (Get-ChildItem $target -Force)) { Remove-Item $target -Force }

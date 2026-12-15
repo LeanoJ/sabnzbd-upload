@@ -5,5 +5,6 @@ nzb.ico
 # Personal data of the running program
 config.txt
 widget.txt
+rules.txt
 upload.log
 previous-handler.txt
