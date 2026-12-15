@@ -41,6 +41,6 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 & $csc /nologo /target:winexe /optimize+ /codepage:65001 "/win32icon:$ico" `
     "/out:$(Join-Path $PSScriptRoot 'SABnzbd-Upload.exe')" `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Security.dll /r:System.Web.Extensions.dll `
-    (Join-Path $PSScriptRoot 'SabUpload.cs') (Join-Path $PSScriptRoot 'Widget.cs') (Join-Path $PSScriptRoot 'Strings.cs')
+    (Join-Path $PSScriptRoot 'SabUpload.cs') (Join-Path $PSScriptRoot 'Widget.cs') (Join-Path $PSScriptRoot 'Strings.cs') (Join-Path $PSScriptRoot 'Rules.cs')
 if ($LASTEXITCODE -ne 0) { throw "Compiler error ($LASTEXITCODE)" }
 'Built: SABnzbd-Upload.exe'

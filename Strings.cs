@@ -27,6 +27,12 @@ static class L
           "SABnzbd hat die Datei nicht angenommen. Sie ist vielleicht beschädigt, leer oder schon einmal geladen worden." },
         { "The open SABnzbd window isn't responding. Please try again.",
           "Das laufende SABnzbd-Fenster reagiert nicht. Bitte noch einmal versuchen." },
+        { "SABnzbd has no category \"{0}\". Fix rules.txt or add it in SABnzbd under Config → Categories.",
+          "In SABnzbd gibt es keine Kategorie „{0}“. Bitte rules.txt korrigieren oder die Kategorie in SABnzbd unter Config → Categories anlegen." },
+
+        // Category rules
+        { "rules.txt line {0} ignored, expected \"pattern = category\"", "rules.txt Zeile {0} ignoriert, erwartet wird „Muster = Kategorie“" },
+        { "Category {0}", "Kategorie {0}" },
 
         // Setup dialog
         { "Set up SABnzbd Upload", "SABnzbd Upload einrichten" },
@@ -99,6 +105,7 @@ static class L
         { "Always keep open", "Immer offen lassen" },
         { "Always on top", "Immer im Vordergrund" },
         { "Change address and key …", "Adresse und Schlüssel ändern …" },
+        { "Category rules …", "Regeln für Kategorien …" },
         { "Close", "Schließen" }
     };
 
